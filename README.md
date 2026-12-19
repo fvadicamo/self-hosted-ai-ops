@@ -42,7 +42,7 @@ Follow the runbooks in order. Each one is self-contained - you can stop at any s
 |---|---------|-------------|--------|
 | 01 | [Shell](runbooks/01-shell.md) | zsh, antidote, starship, modern CLI tools (eza, bat, fzf, ripgrep, zoxide) | Terminal foundation |
 | 02 | [Dev tools](runbooks/02-devtools.md) | ghq, gh CLI, nvm, Node.js, Claude Code, git config, SSH commit signing | Development workflow |
-| 03 | [tmux](runbooks/03-tmux.md) | Persistent sessions, split panes, mouse support, custom keybindings | Remote session management |
+| 03 | [tmux](runbooks/03-tmux.md) | Persistent sessions, split panes, mouse support, custom keybindings, per-pane memory cap | Remote session management |
 | 04 | [Monitoring](runbooks/04-monitoring.md) | Netdata (system metrics) + Dozzle (Docker log viewer) | Observability |
 | 05 | [Tailscale](runbooks/05-tailscale.md) | Mesh VPN, ACL policies, node sharing, VPS-as-front-door pattern | Secure networking |
 | 06 | [SSH tunnels](runbooks/06-ssh-tunnels.md) | autossh, SSH config, port schema, persistent forwarding | Service access |
