@@ -188,6 +188,47 @@ ssh -L 8080:127.0.0.1:8080 <USER>@<IP_ADDRESS>
 
 Then open http://localhost:8080 in your browser.
 
+## 3. Limits that fill up slowly
+
+Some limits do not show on a CPU or RAM graph, and you find out about them from a program that fails. On a machine with many dev servers, containers or AI coding sessions, two are worth a look at regular intervals.
+
+### 3.1 File watchers (inotify instances)
+
+Every program that watches files for changes (an editor, a dev server with hot reload, a coding agent) opens at least one inotify instance, and Linux allows a fixed number of them **per user**. At the limit, what is already running goes on, and the next program can fail with `Too many open files`: the same message as a process that ran out of file descriptors, so the real limit is never named.
+
+**Action:**
+
+```bash
+sysctl fs.inotify.max_user_instances                                   # the limit, per user
+find /proc/[0-9]*/fd -lname 'anon_inode:inotify' 2>/dev/null | wc -l   # in use at most, among the processes you can read
+```
+
+The second number can be higher than the real one: an instance shared with a child process is counted once for each. If it is close to the first, raise the limit (it applies at once and survives a reboot):
+
+```bash
+echo 'fs.inotify.max_user_instances = 2048' | sudo tee /etc/sysctl.d/60-inotify-instances.conf
+sudo sysctl -p /etc/sysctl.d/60-inotify-instances.conf
+```
+
+**Verify:** the first command prints the new value.
+
+### 3.2 System disk
+
+**Action:**
+
+```bash
+df -h /
+sudo du -xh --max-depth=2 / 2>/dev/null | sort -h | tail -15
+```
+
+**Verify:** `df` shows the free space, and the last lines of `du` name the largest folders.
+
+Before you say "the disk will be full in N hours", find out **what** grew: two `df` readings a few minutes apart move by gigabytes because of temporary files, and a new working copy of a repository costs its size once, not every hour.
+
+Run both checks from a timer, and have it alert you past a threshold: nobody remembers to look at a limit that has never been a problem.
+
+---
+
 ## Alternatives
 
 | Tool | Use case | Notes |
