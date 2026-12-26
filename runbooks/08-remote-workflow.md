@@ -30,7 +30,8 @@ cd ~/code/github.com/<ORG>/<REPO_NAME>
 cat > .gitignore << 'EOF'
 .DS_Store
 *.bak-*
-.claude/
+CLAUDE.local.md
+.claude/settings.local.json
 EOF
 
 git init
@@ -214,7 +215,7 @@ The SSH connection can drop, the laptop can sleep, and the tmux session continue
 | `Ctrl+A <number>` | switch to window N |
 | `Ctrl+A d` | detach (session keeps running) |
 | `Ctrl+A r` | reload tmux.conf |
-| `Alt+arrows` | navigate between panes |
+| `Ctrl+A arrows` | navigate between panes |
 | `Ctrl+A [` | scroll mode (q to exit) |
 
 ### Session management

@@ -4,7 +4,7 @@ Terminal multiplexer for persistent sessions on remote servers. Sessions survive
 
 This runbook installs tmux and applies an opinionated configuration that changes several defaults for comfort and usability, and enables capabilities (true color, system clipboard via OSC 52, extended keys, OSC/DCS passthrough, focus events) that modern interactive CLIs and TUIs rely on.
 
-An [appendix](#appendix---memory-protection-for-panes) caps the memory of each pane with systemd, so that one runaway process cannot starve the machine or take every pane down with it.
+An [appendix](#appendix---memory-protection-for-panes) caps the memory of each pane with systemd, so that one runaway process cannot starve the machine or take every pane down with it. A [second one](#appendix---cpu-priority-between-panes) gives background panes a smaller share of the CPU, which `nice` alone may not do.
 
 ## Configuration choices
 
@@ -374,3 +374,35 @@ The pattern, if you write your own watcher (a small polling service is enough):
 - **Terminate the largest job, not the pane.** At a higher threshold (or when the pane keeps growing above the warning), send SIGTERM to every process of the largest *process session* in the scope, then SIGKILL to what is left after a grace period. Use the session (`setsid`) rather than the process group: `timeout` creates a process group of its own, and killing only that group lets the rest of the command line carry on. This assumes that the tool driving the pane starts each command as the leader of a session of its own, which is what some AI coding agents do with their shell commands; check yours with `ps -o pid,sid,pgid,cmd` while it runs one. Commands typed in the pane's own shell share the pane's session: for those, go down to the process group (one per shell job). Never signal the pane's first process, the interactive program, or their ancestors. Open a pidfd on each target first (`pidfd_open`), then re-check its start time and cgroup, then signal through the pidfd (`pidfd_send_signal`): a re-check followed by a plain `kill()` still leaves a window in which the PID can be recycled.
 - **Leave the kernel cap as the last line.** The watcher polls; a job that allocates fast enough can still reach the cap between two polls.
 - **Run the watcher as the same user, not as root**: the kernel then guarantees it cannot signal anyone else's processes. A system unit with `User=` set to your user does that and can also set a negative `OOMScoreAdjust=` (a user unit cannot lower it), so the watcher survives the shortage it is there to handle. To reach the user manager for the brake, set `XDG_RUNTIME_DIR` in the unit to your user's runtime directory (`/run/user/` followed by your UID). That directory, and the user manager behind it, exist without a login only with lingering enabled (see above).
+
+## Appendix - CPU priority between panes
+
+On a machine that runs heavy background work in some panes, `nice` looks like the way to keep the other panes responsive. When each pane has its own scope, it works only until systemd turns on the `cpu` controller for those scopes, which it does as soon as **one** unit in the same slice has a CPU setting such as `CPUWeight=`. While such a unit exists, `nice` ranks processes only **inside the same cgroup**, and between cgroups the kernel shares the CPU by weight. Every scope starts with the same weight (100), so a pane full of `nice 19` jobs takes as much CPU as the pane you are typing in.
+
+Measured with the controller on and two busy loops pinned to one core, for six seconds:
+
+| Where the two loops run | First loop | Second loop |
+|---|---|---|
+| two cgroups, `nice 0` and `nice 19` | 3.0 s | 3.0 s |
+| the same cgroup, `nice 0` and `nice 19` | 5.9 s | under 0.6 s |
+| two cgroups, `CPUWeight=100` and `CPUWeight=20` | 5.0 s | 1.0 s |
+
+**Precondition:** panes get their own scope ([check](#check-that-panes-get-their-own-scope)).
+
+**Action:** from inside the background pane:
+
+```bash
+SCOPE=$(basename "$(cut -d: -f3 /proc/self/cgroup)")
+case "$SCOPE" in
+  tmux-spawn-*.scope) systemctl --user set-property --runtime "$SCOPE" CPUWeight=20 ;;
+  *) echo "not a pane scope ($SCOPE), stopping" ;;
+esac
+```
+
+**Verify:**
+
+```bash
+cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/cpu.weight"   # expected: 20
+```
+
+The weight only matters when the CPU is contended: on an idle machine the pane still uses all it can. It is lost when the pane closes, and a new pane starts at 100 again, so put the command in whatever launches your background panes. Do not put it in the `tmux-spawn-.scope.d` drop-in: every pane would get the same weight, and `nice` would stop counting between panes.
